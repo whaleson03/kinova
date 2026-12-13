@@ -40,10 +40,14 @@ pip install -r requirements.txt
 python tests/test_sim.py                                  # 5 项检查，约 1 秒
 python -m sim.generate --episodes 16 --out data/smoke     # 小数据集
 python -m sim.trajectories --n 12 --T 30 --out trajs/real_set.npz   # 给真机的轨迹集，带安全检查
-python -m mujoco.viewer --mjcf assets/mjcf/gen3_novision_train.xml  # 看训练场景
+python -m mujoco.viewer --mjcf assets/mjcf/gen3_vision_train.xml  # 看训练场景
 ```
 
-如果你的 Gen3 带腕部相机模块（vision module），所有命令加 `--vision 1`：末端质量 0.5 kg 而不是 0.364 kg，对称重有影响。
+这台 Gen3 带腕部相机模块（vision module），所以默认用带相机的版本（`sim/model.py` 里 `VISION = True`）：末端质量 0.5 kg，
+不带相机是 0.364 kg，差的 0.14 kg 会直接影响称重。换成不带相机的手臂时，把 `VISION` 改成 False，或者命令加 `--vision 0`。
+
+确认方法（任选一个）：Kortex Web App 里能打开相机画面；或者用 Kortex API 的 `DeviceManagerClient.ReadAllDevices()`，
+设备列表里有 `VISION` 类型的设备；或者看手腕末端有没有两个镜头（彩色 + 深度）。
 
 ## 在 Torch 集群上生成数据（CPU）
 

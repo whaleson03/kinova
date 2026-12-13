@@ -10,11 +10,11 @@ from __future__ import annotations
 import mujoco
 import numpy as np
 
-from sim.model import LINKS, build_model, ids
+from sim.model import VISION, LINKS, build_model, ids
 
 
 class Checker:
-    def __init__(self, vision=False, table_z=0.0, bag=True, table_margin=0.05, self_margin=0.01,
+    def __init__(self, vision=VISION, table_z=0.0, bag=True, table_margin=0.05, self_margin=0.01,
                  min_flange_z=0.15, bag_drop=0.13, bag_margin=0.02):
         self.m = build_model(vision=vision, contacts=True, table_z=table_z)
         self.d = mujoco.MjData(self.m)

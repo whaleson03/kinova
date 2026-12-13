@@ -18,7 +18,7 @@ from pathlib import Path
 
 import numpy as np
 
-from sim.model import DT, HOME, NJ, POS_LIMIT
+from sim.model import VISION, DT, HOME, NJ, POS_LIMIT
 
 
 def _arr(*v):
@@ -157,7 +157,7 @@ def main() -> None:
     ap.add_argument("--T", type=float, default=30.0, help="duration of each trajectory (s)")
     ap.add_argument("--kind", choices=["fourier", "ptp", "mixed"], default="mixed")
     ap.add_argument("--speed", type=float, default=0.6, help="fraction of the velocity/acceleration limits")
-    ap.add_argument("--vision", type=int, default=0, help="1 if the arm has the wrist vision module")
+    ap.add_argument("--vision", type=int, default=int(VISION), help="1: wrist vision module (default, this arm); 0: none")
     ap.add_argument("--table-z", type=float, default=0.0, help="table height relative to the robot base (m)")
     ap.add_argument("--payload-clearance", type=int, default=1, help="also keep a hanging bag clear of the table")
     ap.add_argument("--seed", type=int, default=0)

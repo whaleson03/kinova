@@ -43,10 +43,13 @@ LARGE = np.array([True] * 4 + [False] * 3)  # joints 1-4 use the large actuators
 FLANGE_POS = np.array([0.0, 0.0, -0.061525])
 FLANGE_QUAT = np.array([0.0, 1.0, 0.0, 0.0])  # rpy (pi, 0, 0)
 
+# This arm has the wrist vision module (bracelet 0.5 kg instead of 0.364 kg). Set False for an arm without it.
+VISION = True
+
 DT = 0.001  # 1 kHz, the rate of the Kortex low-level (cyclic) interface
 
 
-def build_spec(vision: bool = False, contacts: bool = False, table_z: float = 0.0) -> mujoco.MjSpec:
+def build_spec(vision: bool = VISION, contacts: bool = False, table_z: float = 0.0) -> mujoco.MjSpec:
     spec = mujoco.MjSpec.from_file(str(URDF[vision]))
     spec.modelname = "gen3_7dof" + ("_vision" if vision else "") + ("_check" if contacts else "_train")
     spec.option.timestep = DT
@@ -93,7 +96,7 @@ def build_spec(vision: bool = False, contacts: bool = False, table_z: float = 0.
     return spec
 
 
-def build_model(vision: bool = False, contacts: bool = False, table_z: float = 0.0) -> mujoco.MjModel:
+def build_model(vision: bool = VISION, contacts: bool = False, table_z: float = 0.0) -> mujoco.MjModel:
     return build_spec(vision, contacts, table_z).compile()
 
 

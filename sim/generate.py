@@ -28,7 +28,7 @@ import numpy as np
 
 from sim import trajectories as tj
 from sim.episode import Simulator, flat_params, sample_params
-from sim.model import DT, JOINTS, LINKS
+from sim.model import VISION, DT, JOINTS, LINKS
 
 _SIM = None
 _CHECK = None
@@ -75,7 +75,7 @@ def main() -> None:
     ap.add_argument("--start", type=int, default=0, help="index of the first episode (for array jobs)")
     ap.add_argument("--T", type=float, default=20.0, help="episode length (s)")
     ap.add_argument("--log-hz", type=int, default=500, choices=[1000, 500, 250, 200, 100])
-    ap.add_argument("--vision", type=int, default=0, help="1 if the arm has the wrist vision module")
+    ap.add_argument("--vision", type=int, default=int(VISION), help="1: wrist vision module (default, this arm); 0: none")
     ap.add_argument("--payload-prob", type=float, default=0.7)
     ap.add_argument("--push-rate-max", type=float, default=0.4, help="max pushes per second (uniform 0..max)")
     ap.add_argument("--safety", type=int, default=1, help="only use trajectories that pass sim.safety")

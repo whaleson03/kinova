@@ -25,7 +25,7 @@ import mujoco
 import numpy as np
 
 from sim import trajectories as tj
-from sim.model import DT, EFFORT, LARGE, LINKS, NJ, TAU_CLIP, build_model, ids, set_payload
+from sim.model import VISION, DT, EFFORT, LARGE, LINKS, NJ, TAU_CLIP, build_model, ids, set_payload
 
 PUSH_LINKS = [1, 2, 3, 4, 5, 6]          # indices into LINKS that can be pushed (not the shoulder)
 PUSH_LINK_P = np.array([0.1, 0.15, 0.25, 0.15, 0.15, 0.2])
@@ -91,7 +91,7 @@ def sample_params(rng, T, payload_prob=0.7, push_rate=(0.0, 0.4)) -> dict:
 class Simulator:
     """Holds the models for one worker; `run` simulates one episode."""
 
-    def __init__(self, vision=False):
+    def __init__(self, vision=VISION):
         self.m = build_model(vision=vision)          # true robot with payload
         self.m0 = build_model(vision=vision)         # true robot, no payload (labels)
         self.mn = build_model(vision=vision)         # nominal robot (controller feedforward)
