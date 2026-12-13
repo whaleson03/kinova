@@ -1,7 +1,7 @@
-# Tested with Python 3.11-3.13
+# Tested with Python 3.11-3.13.
 mujoco==4.1.0
 numpy>=2.0
 scipy
-# optional: Pinocchio for identification and for tests/test_sim.py (pip package name "pin")
-pin==4.1.0
+pin==4.1.0      # Pinocchio: identification and tests
 pytest
+# torch: training only. On the cluster, hpc/setup_env.sh installs the CUDA build.

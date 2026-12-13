@@ -7,13 +7,13 @@
 #SBATCH --mem=64G
 #SBATCH --time=01:00:00
 #SBATCH --output=slurm/%x_%A_%a.out
-# Simulated dataset on CPU nodes (MuJoCo is CPU code; a GPU would sit idle here).
-# Each array task makes PER_TASK episodes (default 1000) with its own episode indices, so the
-# whole array is one reproducible dataset in $OUT. Pass your account on the command line:
-#   mkdir -p slurm && sbatch --account=<your_account> hpc/gen_data_cpu.sbatch
-#   OUT=data/v2 PER_TASK=2000 EXTRA="--log-hz 250" sbatch --account=<your_account> hpc/gen_data_cpu.sbatch
-# Speed: about 20 simulated seconds per wall second per core, so 1000 x 20 s episodes on 48 cores
-# take about 25 s of simulation plus start-up; 1000 episodes at 500 Hz are about 1.4 GB.
+# Generate the simulated dataset on CPU nodes. MuJoCo runs on the CPU; a GPU would sit idle.
+# Each array task makes PER_TASK episodes with its own episode indices, so the whole array is one
+# reproducible dataset in $OUT. Pass your account on the command line:
+#   mkdir -p slurm && sbatch --account=<account> hpc/gen_data_cpu.sbatch
+#   OUT=data/v2 PER_TASK=2000 EXTRA="--log-hz 250" sbatch --account=<account> hpc/gen_data_cpu.sbatch
+# Speed: about 20 simulated seconds per second per core. 1000 episodes of 20 s on 48 cores take well under
+# a minute of simulation; 1000 episodes at 500 Hz take about 1.4 GB.
 set -eo pipefail
 ENV=${ENV:-/scratch/$USER/envs/gen3}
 OUT=${OUT:-data/v1}
