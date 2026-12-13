@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+data/
+trajs/*.npz
+slurm/
+logs/
+.venv/
+venv/
