@@ -7,7 +7,9 @@ and MuJoCo (simulation) both load it, so the nominal dynamics agree by construct
 Two variants of the same arm:
   * training model (`contacts=False`): no collisions, explicit Euler at 1 kHz, torque ("motor")
     actuators driven by our own joint controller, and a payload body on the tool flange whose
-    mass / CoM / inertia are set per episode.
+    mass / CoM / inertia are set per episode. For pouring (sim/pour.py) the payload body is the hand
+    with the empty container, a second body `contents` carries what is in the container (mass and CoM
+    updated every step), and sites mark the spout and the container axis.
   * check model (`contacts=True`): collision meshes plus a table plane, used only to check that
     a trajectory keeps clear of the table and of itself before it is run on the real arm.
 
@@ -67,6 +69,17 @@ def build_spec(vision: bool = VISION, contacts: bool = False, table_z: float = 0
     payload.ipos = [0.0, 0.0, 0.05]
     payload.inertia = [1e-9] * 3
     payload.add_site(name="payload_com", pos=[0.0, 0.0, 0.05], size=[0.01] * 3, rgba=[0, 0.6, 1, 0.6])
+    # Pouring (sim/pour.py): the spout of a held container, a point on its axis, both in the flange frame
+    # and set per episode. Sites carry no mass.
+    payload.add_site(name="spout", pos=[0.0, 0.15, 0.15], size=[0.006] * 3, rgba=[1, 0.5, 0, 1])
+    payload.add_site(name="container_top", pos=[0.0, 0.15, 0.12], size=[0.004] * 3, rgba=[1, 0.5, 0, 0.5])
+    payload.add_site(name="container_bottom", pos=[0.0, -0.05, 0.12], size=[0.004] * 3, rgba=[1, 0.5, 0, 0.5])
+    # Contents of a held container (rice, water): its mass and CoM change while pouring.
+    contents = bracelet.add_body(name="contents", pos=FLANGE_POS, quat=FLANGE_QUAT)
+    contents.explicitinertial = True
+    contents.mass = 1e-9
+    contents.ipos = [0.0, 0.0, 0.12]
+    contents.inertia = [1e-12] * 3
 
     for j in JOINTS:
         spec.joint(j).armature = 0.1  # reflected rotor inertia, randomized per episode
@@ -101,11 +114,15 @@ def build_model(vision: bool = VISION, contacts: bool = False, table_z: float = 
 
 
 def ids(m: mujoco.MjModel) -> dict:
-    """Ids used everywhere: link bodies, payload body, flange site."""
+    """Ids used everywhere: link bodies, payload and contents bodies, flange and container sites."""
     return dict(
         links=np.array([m.body(n).id for n in LINKS]),
         payload=m.body("payload").id,
+        contents=m.body("contents").id,
         flange=m.site("flange").id,
+        spout=m.site("spout").id,
+        container_top=m.site("container_top").id,
+        container_bottom=m.site("container_bottom").id,
         dof=np.array([m.joint(j).dofadr[0] for j in JOINTS]),
     )
 
@@ -116,6 +133,15 @@ def set_payload(m: mujoco.MjModel, mass: float, com: np.ndarray, inertia: np.nda
     m.body_mass[pid] = max(mass, 1e-9)
     m.body_ipos[pid] = com
     m.body_inertia[pid] = np.maximum(inertia, 1e-12)
+
+
+def set_contents(m: mujoco.MjModel, mass: float, com: np.ndarray, radius: float = 0.03) -> None:
+    """Contents of a held container: mass (kg) and CoM in the flange frame; inertia of a small sphere.
+    Called every step while pouring (MuJoCo reads body masses and CoMs at each step)."""
+    cid = m.body("contents").id
+    m.body_mass[cid] = max(mass, 1e-9)
+    m.body_ipos[cid] = com
+    m.body_inertia[cid] = max(0.4 * mass * radius ** 2, 1e-12)
 
 
 def main() -> None:
