@@ -18,14 +18,29 @@ Label (what the estimator should output), relative to the same robot without pay
 
 Measured inputs: q + noise, low-passed qd + noise, and the torque reading
     tau = (1 + scale) * lowpass(delay(tau_s)) + bias + noise.
+
+Pouring episodes (p["pour"] set, see sim/pour.py): the payload body is the hand + adapter + empty
+container, and the `contents` body loses mass while the container is tilted past the flow onset; its mass
+and CoM are updated every millisecond. The hand counts as part of the robot (M0, h0 include it, as the
+calibration below does), so the label contains the empty container and the current contents.
+Extra outputs for every episode: payload_mass_t (everything on the flange, kg), load_mass_t (the part
+that is not the hand: container + contents, or the payload of other episodes), contents_mass, tilt (rad),
+flow (kg/s); for episodes without pouring these are the constant payload mass and zeros.
+
+Static calibration (sim/calib.py): after the episode, the gravity calibration the real arm would get is
+emulated with this episode's arm, hand and torque sensor, and its gravity torques at the measured poses
+are stored as tau_g (inputs tau - tau_g are the calibrated residual), with the fitted calib_theta and
+calib_bias.
 """
 from __future__ import annotations
 
 import mujoco
 import numpy as np
 
+from sim import calib
 from sim import trajectories as tj
-from sim.model import VISION, DT, EFFORT, LARGE, LINKS, NJ, TAU_CLIP, build_model, ids, set_payload
+from sim.model import VISION, DT, EFFORT, LARGE, LINKS, NJ, TAU_CLIP, build_model, ids, set_contents, set_payload
+from sim.pour import Contents, pour_params, set_container_sites
 
 PUSH_LINKS = [1, 2, 3, 4, 5, 6]          # indices into LINKS that can be pushed (not the shoulder)
 PUSH_LINK_P = np.array([0.1, 0.15, 0.25, 0.15, 0.15, 0.2])
@@ -106,6 +121,7 @@ class Simulator:
         M = np.zeros((NJ, NJ))
         mujoco.mj_fullM(self.mn, self.dn, M)
         self.j_home = np.diag(M).copy()              # includes the nominal armature (0.1)
+        self.grav = calib.Gravity(vision=vision)
 
     def _apply_params(self, p):
         L = self.ids["links"]
@@ -115,8 +131,16 @@ class Simulator:
             m.body_inertia[L] = self.nom["inertia"] * p["inertia_scale"]
             m.dof_armature[:] = p["armature"]
         set_payload(self.m, p["payload_mass"], p["payload_com"], p["payload_inertia"])
-        set_payload(self.m0, 0.0, p["payload_com"], np.zeros(3))
+        pour = p.get("pour")
+        if pour is not None:                         # the hand is part of the robot the labels refer to
+            set_payload(self.m0, pour["hand_mass"], pour["hand_com"], np.full(3, pour["hand_mass"] * 0.04 ** 2))
+        else:
+            set_payload(self.m0, 0.0, p["payload_com"], np.zeros(3))
         set_payload(self.mn, 0.0, p["payload_com"], np.zeros(3))
+        for m in (self.m, self.m0, self.mn):
+            set_contents(m, 0.0, np.zeros(3))
+        if pour is not None:
+            set_container_sites(self.m, pour)
 
     def run(self, traj: dict, p: dict, log_every=2, rng=None, debug=False, settle=0.5) -> dict:
         """Simulate one episode. The arm first holds the start pose for `settle` seconds (not logged), so
@@ -166,12 +190,19 @@ class Simulator:
         out = {k: np.empty((nlog, NJ)) for k in ("q", "qd", "tau", "tau_ext", "tau_push")}
         out["push_active"] = np.zeros(nlog, dtype=bool)
         out["push_link"] = np.full(nlog, -1, dtype=np.int8)
+        for k in ("payload_mass_t", "contents_mass", "tilt", "flow"):
+            out[k] = np.zeros(nlog)
         if debug:
             for k in ("q_true", "qd_true", "qacc", "tau_true", "tau_fl", "q_ref", "tau_cmd"):
                 out[k] = np.empty((nlog, NJ))
+            out["contents_com"] = np.zeros((nlog, 3))
 
         mujoco.mj_resetData(m, d)
         d.qpos[:], d.qvel[:] = qr[0], qdr[0]
+        mujoco.mj_kinematics(m, d)
+        pay = self.ids["payload"]
+        cont = Contents(p["pour"], rng, n) if p.get("pour") is not None else None
+        th, ccom = 0.0, np.zeros(3)
         tau_f, qd_f = None, d.qvel.copy()
         tau_push = np.zeros(NJ)
         unit = np.zeros(NJ)
@@ -179,6 +210,11 @@ class Simulator:
         j = 0
         for k in range(n):
             q, qd = d.qpos.copy(), d.qvel.copy()
+            if cont is not None:                       # contents flow out at the current tilt
+                th = cont.tilt(d.xmat[pay].reshape(3, 3))
+                cont.step(th, k)
+                ccom = cont.com(th)
+                set_contents(m, cont.mass, ccom)
             mujoco.mj_step1(m, d)
             tau_cmd = tau_ff[k] + kp * (qr[k] - q) + kd * (qdr[k] - qd)
             d.ctrl[:] = np.clip(tau_cmd - (fcm * np.tanh(qd / veps) + fvm * qd), -TAU_CLIP, TAU_CLIP)
@@ -220,16 +256,29 @@ class Simulator:
                 if ei >= 0 and prof[k] > 0.05:
                     out["push_active"][j] = True
                     out["push_link"][j] = p["pushes"][ei]["link"]
+                mc = cont.mass if cont is not None else 0.0
+                out["payload_mass_t"][j] = p["payload_mass"] + mc
+                out["contents_mass"][j] = mc
+                out["tilt"][j] = th
+                out["flow"][j] = cont.rate if cont is not None else 0.0
                 if debug:
+                    out["contents_com"][j] = ccom
                     out["q_true"][j], out["qd_true"][j], out["qacc"][j] = q, qd, qacc
                     out["tau_true"][j], out["tau_fl"][j], out["q_ref"][j] = tau_s, tau_fl, qr[k]
                     out["tau_cmd"][j] = tau_cmd
                 j += 1
+
+        hand = p["pour"]["hand_mass"] if p.get("pour") is not None else 0.0
+        out["load_mass_t"] = out["payload_mass_t"] - hand
+        theta, bias = calib.emulate(rng, p, self.grav)
+        out["tau_g"] = self.grav.torque(out["q"], theta, bias)
+        out["calib_theta"], out["calib_bias"] = theta, bias
         return {k: (v.astype(np.float32) if v.dtype == np.float64 else v) for k, v in out.items()}
 
 
 def flat_params(p: dict) -> dict:
     """Episode parameters as fixed-size arrays (pushes summarized), for saving."""
-    f = {k: np.asarray(v, dtype=np.float32) for k, v in p.items() if k != "pushes"}
+    f = {k: np.asarray(v, dtype=np.float32) for k, v in p.items() if k not in ("pushes", "pour")}
     f["n_pushes"] = np.int32(len(p["pushes"]))
+    f.update({"pour_" + k: v for k, v in pour_params(p.get("pour")).items()})
     return f
